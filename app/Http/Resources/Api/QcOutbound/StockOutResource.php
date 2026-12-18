@@ -33,7 +33,9 @@ class StockOutResource extends JsonResource
             ] : null),
             'status' => $this->status?->value,
             'remarks' => $this->remarks,
-            'lines' => $this->lines->map(fn ($line): array => [
+            'lines' => $this->lines->map(function ($line): array {
+                $returnedQty = $line->lineItems->whereNull('reversed_at')->whereNotNull('returned_customer_return_line_id')->count();
+                return [
                 'id'             => $line->id,
                 'sale_order_line_id' => $line->sale_order_line_id,
                 'sale_order_line_type' => $line->saleOrderLine?->line_type,
@@ -43,9 +45,11 @@ class StockOutResource extends JsonResource
                 'product_name' => $line->product?->product_name,
                 'product_type' => $line->product?->product_type?->value,
                 'qty'            => $line->qty,
+                'active_qty' => max((int) $line->qty - (int) $line->reversed_qty - $returnedQty, 0),
                 'settled_qty' => (int) $line->settled_qty,
                 'reversed_qty' => (int) $line->reversed_qty,
-                'pending_qty' => max((int) $line->qty - (int) $line->settled_qty - (int) $line->reversed_qty, 0),
+                'returned_qty' => $returnedQty,
+                'pending_qty' => max((int) $line->qty - (int) $line->settled_qty - (int) $line->reversed_qty - $returnedQty, 0),
                 'ordered_qty' => $line->saleOrderLine?->ordered_qty,
                 'fulfilled_qty' => $line->saleOrderLine?->fulfilled_qty,
                 'remaining_qty' => $line->saleOrderLine
@@ -59,8 +63,10 @@ class StockOutResource extends JsonResource
                     'serial_number'         => $item->stockItem?->serial_number,
                     'settled_sale_order_line_id' => $item->settled_sale_order_line_id,
                     'reversed_at' => $item->reversed_at,
+                    'returned_customer_return_line_id' => $item->returned_customer_return_line_id,
                 ])->values(),
-            ]),
+            ];
+            }),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

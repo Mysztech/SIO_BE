@@ -52,7 +52,9 @@ class SaleOrderLine extends Model
 
     public function dispatchedItems(): HasManyThrough
     {
-        return $this->hasManyThrough(StockOutLineItem::class, StockOutLine::class);
+        return $this->hasManyThrough(StockOutLineItem::class, StockOutLine::class)
+            ->whereNull('stock_out_line_items.reversed_at')
+            ->whereNull('stock_out_line_items.returned_customer_return_line_id');
     }
 
     public function customerExchangeLine(): \Illuminate\Database\Eloquent\Relations\HasOne

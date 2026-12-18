@@ -86,6 +86,7 @@ class SettleStockOutExtrasUseCase
                     $availableItems = $stockOutLine->lineItems
                         ->whereNull('settled_sale_order_line_id')
                         ->whereNull('reversed_at')
+                        ->whereNull('returned_customer_return_line_id')
                         ->sortBy('id')
                         ->values();
 

@@ -15,6 +15,7 @@ class StockOutLineItem extends Model
         'stock_item_id',
         'settled_sale_order_line_id',
         'reversed_at',
+        'returned_customer_return_line_id',
         'quick_stock_out_line_item_id',
     ];
 

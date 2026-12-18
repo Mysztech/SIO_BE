@@ -35,6 +35,7 @@ class CancelCustomerReturnUseCase implements UseCase
         $data = (array) $payload;
 
         return DB::transaction(function () use ($data): CustomerReturn {
+            CustomerReturn::query()->whereKey((int) $data['customer_return_id'])->lockForUpdate()->firstOrFail();
             $return = $this->returns->findOrFail((int) $data['customer_return_id']);
 
             if ($return->status !== ExceptionTransactionStatus::Posted) {
@@ -46,6 +47,12 @@ class CancelCustomerReturnUseCase implements UseCase
             if ($return->exchange()->exists()) {
                 throw ValidationException::withMessages([
                     'status' => ['Customer return cannot be cancelled after a customer exchange has been created.'],
+                ]);
+            }
+
+            if (DB::table('stock_out_line_items')->whereIn('returned_customer_return_line_id', $return->lines->pluck('id'))->exists()) {
+                throw ValidationException::withMessages([
+                    'status' => ['Customer return cannot be cancelled while it is linked to a returned Stock Out item.'],
                 ]);
             }
 
