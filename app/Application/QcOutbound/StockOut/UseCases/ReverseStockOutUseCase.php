@@ -28,9 +28,9 @@ class ReverseStockOutUseCase
     ) {
     }
 
-    public function execute(StockOut $stockOut, array $payload, int $performedBy, bool $notifyLowStock = true): StockOut
+    public function execute(StockOut $stockOut, array $payload, int $performedBy): StockOut
     {
-        return DB::transaction(function () use ($stockOut, $payload, $performedBy, $notifyLowStock): StockOut {
+        return DB::transaction(function () use ($stockOut, $payload, $performedBy): StockOut {
             $lockedStockOut = StockOut::query()
                 ->with(['saleOrder.lines', 'lines.product', 'lines.lineItems.stockItem'])
                 ->lockForUpdate()
@@ -57,28 +57,15 @@ class ReverseStockOutUseCase
                     throw ValidationException::withMessages(['lines' => ['Settled or invalid stock out lines cannot be reversed.']]);
                 }
 
-                // A same-document exchange cannot be reopened by the ordinary reversal workflow.
-                $sameDocumentExchange = DB::table('customer_exchange_lines as cel')
-                    ->join('customer_exchanges as ce', 'ce.id', '=', 'cel.customer_exchange_id')
-                    ->join('customer_returns as cr', 'cr.id', '=', 'ce.customer_return_id')
-                    ->where('cel.replacement_stock_out_line_id', $line->id)
-                    ->where('ce.replacement_stock_out_id', $lockedStockOut->id)
-                    ->whereColumn('cr.original_stock_out_id', 'ce.replacement_stock_out_id')
-                    ->exists();
-                if ($sameDocumentExchange) {
-                    throw ValidationException::withMessages(['lines' => ['A same-document exchange dispatch requires a dedicated exchange reconciliation; it cannot be reversed here.']]);
-                }
-
                 $affectedProductIds[] = (int) $line->product_id;
-                $returnedQty = $line->lineItems->whereNull('reversed_at')->whereNotNull('returned_customer_return_line_id')->count();
-                $remaining = max((int) $line->qty - (int) $line->reversed_qty - $returnedQty, 0);
+                $remaining = max((int) $line->qty - (int) $line->reversed_qty, 0);
                 if ($remaining < 1) {
                     throw ValidationException::withMessages(['lines' => ['A selected stock out line is already fully reversed.']]);
                 }
 
                 if ($line->product?->requiresSerialNumber()) {
                     $selectedIds = array_values(array_map('intval', (array) ($linePayload['stock_item_ids'] ?? [])));
-                    $items = $line->lineItems->whereNull('reversed_at')->whereNull('returned_customer_return_line_id')->whereIn('stock_item_id', $selectedIds);
+                    $items = $line->lineItems->whereNull('reversed_at')->whereIn('stock_item_id', $selectedIds);
                     if ($selectedIds === [] || $items->count() !== count($selectedIds)) {
                         throw ValidationException::withMessages(['lines' => ['Select only active dispatched serial numbers.']]);
                     }
@@ -136,11 +123,9 @@ class ReverseStockOutUseCase
                 $lockedStockOut->update(['status' => StockOutStatus::Cancelled]);
             }
 
-            if ($notifyLowStock) {
-                $this->lowStockAlertService->notifyStatusTransitions(
-                    $beforeLowStockSnapshot, $affectedProductIds, $performedBy,
-                );
-            }
+            $this->lowStockAlertService->notifyStatusTransitions(
+                $beforeLowStockSnapshot, $affectedProductIds, $performedBy,
+            );
             $this->auditLogger->log($performedBy, 'QcOutbound', 'StockOut', (int) $lockedStockOut->id, AuditAction::Cancel,
                 newValues: ['remarks' => $payload['remarks'], 'reversed_lines' => $reversed]);
 

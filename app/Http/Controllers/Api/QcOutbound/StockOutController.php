@@ -214,20 +214,17 @@ class StockOutController extends Controller
      */
     private function exportRows(array $filters): Collection
     {
-        $returned = DB::table('stock_out_line_items')->selectRaw('stock_out_line_id, COUNT(*) AS returned_qty')
-            ->whereNull('reversed_at')->whereNotNull('returned_customer_return_line_id')->groupBy('stock_out_line_id');
         $query = DB::table('stock_out as so')
             ->leftJoin('sale_orders as sale', 'sale.id', '=', 'so.sale_order_id')
             ->leftJoin('customers as c', 'c.id', '=', 'so.customer_id')
             ->leftJoin('stock_out_lines as sol', 'sol.stock_out_id', '=', 'so.id')
-            ->leftJoinSub($returned, 'returned', 'returned.stock_out_line_id', '=', 'sol.id')
             ->selectRaw('so.stock_out_number')
             ->selectRaw('so.stock_out_date')
             ->selectRaw('sale.so_number')
             ->selectRaw('c.customer_name')
             ->selectRaw('so.status')
             ->selectRaw('COUNT(sol.id) as line_count')
-            ->selectRaw('COALESCE(SUM(CAST(sol.qty AS SIGNED) - CAST(sol.reversed_qty AS SIGNED) - COALESCE(returned.returned_qty, 0)), 0) as total_qty_out')
+            ->selectRaw('COALESCE(SUM(sol.qty), 0) as total_qty_out')
             ->selectRaw('so.remarks')
             ->groupBy(
                 'so.id',

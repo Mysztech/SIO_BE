@@ -67,7 +67,6 @@ class ReverseStockOutExtrasUseCase
                     $availableItems = $stockOutLine->lineItems
                         ->whereNull('settled_sale_order_line_id')
                         ->whereNull('reversed_at')
-                        ->whereNull('returned_customer_return_line_id')
                         ->whereIn('stock_item_id', $selectedIds);
 
                     if ($availableItems->count() !== count($selectedIds)) {

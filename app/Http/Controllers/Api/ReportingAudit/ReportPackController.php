@@ -16,7 +16,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class ReportPackController extends Controller
 {
@@ -191,32 +190,28 @@ class ReportPackController extends Controller
     {
         $filters = $request->validated();
         $perPage = (int) ($filters['per_page'] ?? 15);
-        $invoiceColumn = Schema::hasColumn('stock_out', 'invoice_number') ? 'so.invoice_number' : 'sale.invoice_number';
-        $returned = DB::table('stock_out_line_items')->selectRaw('stock_out_line_id, COUNT(*) AS returned_qty')
-            ->whereNull('reversed_at')->whereNotNull('returned_customer_return_line_id')->groupBy('stock_out_line_id');
 
         $query = DB::table('stock_out as so')
             ->leftJoin('customers as c', 'c.id', '=', 'so.customer_id')
             ->leftJoin('stock_out_lines as sol', 'sol.stock_out_id', '=', 'so.id')
-            ->leftJoinSub($returned, 'returned', 'returned.stock_out_line_id', '=', 'sol.id')
             ->leftJoin('sale_orders as sale', 'sale.id', '=', 'so.sale_order_id')
             ->select([
                 'so.id',
                 'so.stock_out_number',
                 'so.stock_out_date',
-                DB::raw($invoiceColumn.' AS invoice_number'),
+                'so.invoice_number',
                 'so.customer_id',
                 'c.customer_name',
-                DB::raw('COALESCE(SUM(CAST(sol.qty AS SIGNED) - CAST(sol.reversed_qty AS SIGNED) - COALESCE(returned.returned_qty, 0)), 0) as total_qty'),
+                DB::raw('COALESCE(SUM(sol.qty), 0) as total_qty'),
             ])
-            ->groupBy('so.id', 'so.stock_out_number', 'so.stock_out_date', $invoiceColumn, 'so.customer_id', 'c.customer_name')
+            ->groupBy('so.id', 'so.stock_out_number', 'so.stock_out_date', 'so.invoice_number', 'so.customer_id', 'c.customer_name')
             ->orderByDesc('so.id');
 
         if (! empty($filters['customer_id'])) {
             $query->where('so.customer_id', (int) $filters['customer_id']);
         }
         if (! empty($filters['invoice_number'])) {
-            $query->where($invoiceColumn, 'like', '%'.(string) $filters['invoice_number'].'%');
+            $query->where('so.invoice_number', 'like', '%'.(string) $filters['invoice_number'].'%');
         }
         if (! empty($filters['date_from'])) {
             $query->whereDate('so.stock_out_date', '>=', (string) $filters['date_from']);
